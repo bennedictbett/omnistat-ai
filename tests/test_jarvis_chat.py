@@ -160,3 +160,12 @@ def test_request_validation_and_rate_limit(chat, monkeypatch):
     first, _ = chat([{"reply": "Hi", "action": None}], user("hi"))
     second, _ = chat([{"reply": "Hi", "action": None}], user("hi"))
     assert first.status_code == 200 and second.status_code == 429
+
+
+def test_open_tool_action_is_validated(chat):
+    response, fake = chat([{"reply": "Opening Chart Studio.", "action": {"type": "open_tool", "tool": "charts"}}], user("show me a chart"))
+    assert response.json()["action"] == {"type": "open_tool", "tool": "charts"}
+    assert "charts: Chart Studio" in fake.calls[0]["messages"][0]["content"]
+    response, _ = chat([{"reply": "Opening.", "action": {"type": "open_tool", "tool": "terminal"}}], user("open a terminal"))
+    assert response.json()["action"] is None
+    assert "not a workspace tool" in response.json()["action_problem"]
