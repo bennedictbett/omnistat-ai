@@ -24,6 +24,19 @@ MAX_HISTORY = 12
 MAX_REPLY_CHARS = 1500
 MAX_DESCRIPTIVE_COLUMNS = 10
 MAX_OPTIONS = 4
+# Workspace tools Jarvis may open; ids match the frontend's tool registry.
+TOOLS = {
+    "upload": "upload a data file",
+    "projects": "saved dataset projects",
+    "summary": "data summary and quality audit dashboard",
+    "wizard": "Test Wizard that suggests a test from questions",
+    "descriptive": "descriptive statistics for one column",
+    "normality": "manual-entry normality test",
+    "survival": "manual-entry Kaplan-Meier survival curve",
+    "charts": "Chart Studio for histograms, box plots, scatter plots and more",
+    "maps": "Maps: choropleth and heatmaps from boundaries",
+    "history": "account, saved analysis history and audit log",
+}
 # Figures that describe methods, not data; anything else must come from the user.
 METHOD_NUMBERS = {"0.05", "95%", "0.95", "95"}
 NUMBER_BLOCKED_REPLY = (
@@ -81,6 +94,8 @@ Actions (use at most one, and only when the user wants to analyse their data):
 {_catalog_text(catalog)}
 2. {{"type": "descriptive", "columns": ["<numeric column>", ...]}}  (empty list = all numeric columns)
 3. {{"type": "choose_test", "options": [{{"test": "<test name>", "reason": "<short reason>"}}]}}  (2-{MAX_OPTIONS} options, when several tests fit)
+4. {{"type": "open_tool", "tool": "<tool id>"}}  when the user wants charts, maps, the data summary, history or another workspace tool. Tool ids:
+{chr(10).join(f"   - {tool}: {desc}" for tool, desc in TOOLS.items())}
 
 Rules:
 - You never see data values or results. NEVER state statistics, p-values, means or other numbers about the data. Results are computed by R and shown to the user separately.
@@ -176,6 +191,12 @@ def validate_action(action: object, catalog: dict, dataset: DatasetContext | Non
         if not valid:
             return None, "Jarvis suggested analyses that are not available. Use the Test Wizard instead."
         return {"type": "choose_test", "options": valid}, None
+
+    if kind == "open_tool":
+        tool = action.get("tool")
+        if tool not in TOOLS:
+            return None, f"Jarvis tried to open “{tool}”, which is not a workspace tool."
+        return {"type": "open_tool", "tool": tool}, None
 
     return None, "Jarvis proposed an unknown action, so nothing was prepared."
 
