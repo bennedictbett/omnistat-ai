@@ -62,6 +62,9 @@ export default function RAnalysisPanel({ test, spec, intentVariables, initialMap
     setChecksError(null)
   }
   const needsReview = REVIEWED_PROCEDURES.some((procedure) => procedure === test)
+  // Compared by content: parents often pass new but equal arrays/objects, which must not reset a finished result.
+  const intentKey = JSON.stringify(intentVariables)
+  const mappingKey = JSON.stringify(initialMapping ?? {})
 
   useEffect(() => {
     setExtraRoles([])
@@ -87,7 +90,8 @@ export default function RAnalysisPanel({ test, spec, intentVariables, initialMap
     } finally {
       setLoaded(true)
     }
-  }, [test, roles, optionalRoles, requiredRoles, intentVariables, initialMapping])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [test, roles, optionalRoles, requiredRoles, intentKey, mappingKey])
 
   const activeRoles = [...requiredRoles, ...extraRoles]
   const chosen = activeRoles.map((r) => mapping[r]).filter(Boolean)

@@ -300,3 +300,17 @@ it('keeps only proposed columns that exist and waits for the user to complete th
   expect(selects[1].value).toBe('arm')
   expect(fetchMock).not.toHaveBeenCalled()
 })
+
+it('keeps a finished result when re-rendered with equal but new props', async () => {
+  localStorage.setItem('omnistat_data', JSON.stringify({ columns: ['bp', 'unused'], numeric_cols: ['bp'], full_data: rows }))
+  fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({
+    ok: true, results: { p_value: 0.4 }, error: null, plots: [], timed_out: false, duration_s: 0.1,
+    test: 'mann_whitney_u', title: 'Mann-Whitney', variables: { variable: 'bp' },
+  }) })
+  const props = { test: 'mann_whitney_u', spec: { title: 'Mann-Whitney', variables: { variable: 'Numeric column' } } }
+  const { rerender } = render(<RAnalysisPanel {...props} intentVariables={['bp']} initialMapping={{}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Run in R' }))
+  await screen.findByText('p-value')
+  rerender(<RAnalysisPanel {...props} intentVariables={['bp']} initialMapping={{}} />)
+  expect(screen.getByText('p-value')).toBeTruthy()
+})

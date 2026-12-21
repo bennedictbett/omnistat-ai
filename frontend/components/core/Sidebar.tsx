@@ -1,62 +1,74 @@
 'use client'
 
-import { Brain, FolderOpen, Upload, BarChart2, Activity, Database, FileText, ChartScatter, Compass, Map as MapIcon } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import {
+  Brain, FolderOpen, Upload, BarChart2, Activity, Database, FileText, ChartScatter, Compass, Map as MapIcon,
+  PanelLeftClose, PanelLeftOpen, Plus, Sigma,
+} from 'lucide-react'
+import { TOOL_GROUPS, TOOLS, ToolId } from '@/lib/workspace'
 
-const tabs = [
-  { id: 'jarvis', label: 'Jarvis AI', icon: Brain },
-  { id: 'upload', label: 'Upload Data', icon: Upload },
-  { id: 'projects', label: 'Projects', icon: FolderOpen },
-  { id: 'summary', label: 'Data Summary', icon: Database },
-  { id: 'wizard', label: 'Test Wizard', icon: Compass },
-  { id: 'normality', label: 'Normality Test', icon: BarChart2 },
-  { id: 'survival', label: 'Survival Curve', icon: Activity },
-  { id: 'history', label: 'History', icon: FileText },
-  { id: 'descriptive', label: 'Descriptive Stats', icon: BarChart2 },
-  { id: 'charts', label: 'Chart Studio', icon: ChartScatter },
-  { id: 'maps', label: 'Maps', icon: MapIcon },
-
-]
+const ICONS: Record<ToolId, typeof Brain> = {
+  upload: Upload, projects: FolderOpen, summary: Database, wizard: Compass, descriptive: Sigma,
+  normality: BarChart2, survival: Activity, charts: ChartScatter, maps: MapIcon, history: FileText,
+}
+const COLLAPSED_KEY = 'omnistat_sidebar_collapsed'
 
 interface SidebarProps {
-  activeTab: string
-  setActiveTab: (tab: string) => void
+  activeTool: ToolId | null
+  onSelect: (tool: ToolId) => void
+  /** Closes any open tool and shows the conversation */
+  onHome: () => void
+  onNewChat: () => void
 }
 
-export default function Sidebar({ activeTab, setActiveTab }: SidebarProps) {
+export default function Sidebar({ activeTool, onSelect, onHome, onNewChat }: SidebarProps) {
+  const [collapsed, setCollapsed] = useState(false)
+  useEffect(() => { setCollapsed(localStorage.getItem(COLLAPSED_KEY) === 'true') }, [])
+  const toggle = () => {
+    setCollapsed((c) => {
+      localStorage.setItem(COLLAPSED_KEY, String(!c))
+      return !c
+    })
+  }
+
+  const item = (label: string, Icon: typeof Brain, active: boolean, onClick: () => void, extra = '') => (
+    <button key={label} onClick={onClick} title={collapsed ? label : undefined} aria-current={active ? 'page' : undefined}
+      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm transition-all ${collapsed ? 'justify-center' : ''} ${
+        active ? 'bg-emerald-500/10 text-emerald-300 ring-1 ring-emerald-500/20' : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+      } ${extra}`}>
+      <Icon size={17} className="shrink-0" />
+      <span className={collapsed ? 'sr-only' : ''}>{label}</span>
+    </button>
+  )
+
   return (
-    <div className="w-64 bg-gray-900 border-r border-gray-800 flex flex-col">
-      {/* Logo */}
-      <div className="p-6 border-b border-gray-800">
-        <h1 className="text-xl font-bold text-green-400">OmniStat AI</h1>
-        <p className="text-xs text-gray-500 mt-1">Clinical Statistics Engine</p>
+    <nav aria-label="Workspace" className={`flex shrink-0 flex-col border-r border-gray-800 bg-gray-900/70 transition-all ${collapsed ? 'w-16' : 'w-60'}`}>
+      <div className={`flex items-center gap-2 border-b border-gray-800 p-3 ${collapsed ? 'justify-center' : 'justify-between'}`}>
+        {!collapsed && (
+          <div>
+            <h1 className="text-lg font-bold text-emerald-400">OmniStat AI</h1>
+            <p className="text-[11px] text-gray-500">Clinical statistics, by conversation</p>
+          </div>
+        )}
+        <button onClick={toggle} aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-800 hover:text-white">
+          {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+        </button>
       </div>
 
-      {/* Navigation */}
-      <nav className="flex-1 p-4 space-y-1">
-        {tabs.map((tab) => {
-          const Icon = tab.icon
-          const isActive = activeTab === tab.id
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm transition-all ${
-                isActive
-                  ? 'bg-green-500/10 text-green-400 border border-green-500/20'
-                  : 'text-gray-400 hover:bg-gray-800 hover:text-white'
-              }`}
-            >
-              <Icon size={18} />
-              {tab.label}
-            </button>
-          )
-        })}
-      </nav>
-
-      {/* Footer */}
-      <div className="p-4 border-t border-gray-800">
-        <p className="text-xs text-gray-600 text-center">v1.0.0 — MVP</p>
+      <div className="flex-1 space-y-4 overflow-y-auto p-2">
+        <div className="space-y-1">
+          {item('Jarvis AI', Brain, activeTool === null, onHome)}
+          {item('New chat', Plus, false, onNewChat, 'border border-dashed border-gray-700')}
+        </div>
+        {TOOL_GROUPS.map((group) => (
+          <div key={group} className="space-y-1">
+            {!collapsed && <p className="px-3 text-[11px] font-medium uppercase tracking-wider text-gray-600">{group}</p>}
+            {TOOLS.filter((t) => t.group === group).map((t) => item(t.label, ICONS[t.id], activeTool === t.id, () => onSelect(t.id)))}
+          </div>
+        ))}
       </div>
-    </div>
+
+      {!collapsed && <p className="border-t border-gray-800 p-3 text-center text-[11px] text-gray-600">v1.1 — chat workspace</p>}
+    </nav>
   )
 }

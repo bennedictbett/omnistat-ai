@@ -128,3 +128,17 @@ it('makes an opened project the dataset used by analyses, or keeps the previous 
   expect(localStorage.getItem('omnistat_data_source')).toBe('follow-up.csv')
   expect(screen.getByRole('region', { name: 'Save current dataset' }).textContent).toContain('follow-up.csv · 7 rows')
 })
+
+it('opens tools in a side panel beside the chat and closes them again', async () => {
+  const { default: Home } = await import('@/app/page')
+  localStorage.clear()
+  render(<Home />)
+  fireEvent.click(screen.getByRole('button', { name: 'Chart Studio' }))
+  expect(await screen.findByRole('complementary', { name: 'Chart Studio panel' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Chart Studio' }).getAttribute('aria-current')).toBe('page')
+  fireEvent.click(screen.getByRole('button', { name: 'Close panel' }))
+  expect(screen.queryByRole('complementary')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse menu' }))
+  expect(localStorage.getItem('omnistat_sidebar_collapsed')).toBe('true')
+  expect(screen.getByRole('button', { name: 'Projects' })).toBeTruthy()
+})
