@@ -1,6 +1,7 @@
 import { API_URL } from './config'
 import { requestJson, ApiError } from './api'
 import { loadUploadedData, UploadedData } from './rApi'
+import { isToolId, ToolId } from './workspace'
 
 export type ChatRole = 'user' | 'assistant'
 
@@ -13,6 +14,7 @@ export type JarvisAction =
   | { type: 'run_analysis'; test: string; variables: Record<string, string> }
   | { type: 'descriptive'; columns: string[] }
   | { type: 'choose_test'; options: { test: string; title: string; reason: string }[] }
+  | { type: 'open_tool'; tool: ToolId }
 
 export interface JarvisChatReply {
   reply: string
@@ -67,6 +69,7 @@ function isAction(v: unknown): v is JarvisAction {
     return Array.isArray(v.options) && v.options.length > 0 && v.options.every((o) =>
       isRecord(o) && typeof o.test === 'string' && typeof o.title === 'string' && typeof o.reason === 'string')
   }
+  if (v.type === 'open_tool') return isToolId(v.tool)
   return false
 }
 
