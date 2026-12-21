@@ -146,6 +146,34 @@ npm run dev
 
 Open `http://localhost:3000`
 
+### Chat-First Workspace
+
+OmniStat opens on the Jarvis conversation. Everything that existed before is
+still there:
+
+- **Left menu** (collapsible to icons; the choice is remembered in this browser):
+  Jarvis AI, New chat, and every tool grouped as Data (Upload Data, Projects,
+  Data Summary), Analyse (Test Wizard, Descriptive Stats, Normality Test,
+  Survival Curve), Visualise (Chart Studio, Maps) and Account (History).
+- **Side panel**: tools open beside the conversation, so the chat stays visible.
+  Expand the panel to full width or close it at any time. On narrow screens it
+  covers the chat until closed.
+- **Results in the conversation**: analysis panels, plan reviews, results,
+  reports and descriptive tables appear under the Jarvis message that prepared
+  them.
+- **Upload from the chat**: use the paperclip or drop a CSV, Excel, SPSS or Stata
+  file onto the conversation. The file becomes the active dataset (as with
+  Upload Data) and a card shows its size and missing-value summary. Upload
+  notes are not sent to the AI.
+- **Dataset chip**: above the message box; shows the active file and opens the
+  Data Summary.
+- **Starter suggestions**: built in the browser from your column types (for
+  example "Compare bp across site"); no AI is involved in choosing them.
+- **`/` commands**: type `/` to list tools and open one instantly without asking
+  Jarvis, e.g. `/chart`, `/map`, `/summary`, `/wizard`, `/history`.
+- **Jarvis can open tools**: ask "show me a chart" or "open the maps"; the server
+  only accepts known tool names (`open_tool` action).
+
 ### Jarvis Chat
 
 The Jarvis tab is a conversation. Each message sends the recent chat history
@@ -157,6 +185,7 @@ a fixed JSON format with a message and, optionally, one action:
 | `run_analysis` | The analysis panel opens with Jarvis's columns. For reviewed procedures the plan review and assumption checks open automatically; **nothing runs until you select Confirm and Run in R**. Other R procedures need one click on **Run in R**. |
 | `descriptive` | Descriptive statistics for the chosen numeric columns (up to 10) run directly using the existing descriptive endpoint. |
 | `choose_test` | When the request is ambiguous, Jarvis offers up to four supported tests as buttons. |
+| `open_tool` | Opens a workspace tool (charts, maps, data summary, history and others) in the side panel. |
 
 Safety rules:
 - **The server validates every action** against the real list of R procedures and
