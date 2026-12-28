@@ -61,7 +61,7 @@ export default function Home() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-gray-950 text-white">
-      <Sidebar activeTool={tool} onSelect={openTool} onHome={() => setTool(null)}
+      <Sidebar activeTool={tool} onSelect={openTool}
         onNewChat={() => { setTool(null); setChatKey((k) => k + 1) }} />
       <div className="flex flex-1 flex-col overflow-hidden">
         <Header />

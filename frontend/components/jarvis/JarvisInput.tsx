@@ -1,7 +1,9 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Brain, Send, Loader2, Mic, Square, User, Paperclip, Database, Sparkles, FileUp, ArrowUpRight } from 'lucide-react'
+import {
+  Brain, Send, Loader2, Mic, Square, User, Paperclip, Database, Sparkles, FileUp, ArrowUpRight, Plus, X, FolderOpen, FileSpreadsheet,
+} from 'lucide-react'
 import RAnalysisPanel from '@/components/jarvis/RAnalysisPanel'
 import { formatNumber, loadUploadedData, RApiError, RTestCatalog, fetchRTests, UploadedData } from '@/lib/rApi'
 import { ApiError, UploadResult } from '@/lib/api'
@@ -25,6 +27,8 @@ interface Message extends ChatTurn {
   error?: boolean
   /** Shown in the conversation but not sent to Jarvis (uploads, opened tools, local errors). */
   local?: boolean
+  /** File name sent together with this message */
+  attachment?: string
   card?: Card
 }
 
@@ -38,6 +42,10 @@ interface Props {
 }
 
 const ACCEPT = '.csv,.xlsx,.xls,.sav,.zsav,.dta'
+
+function formatBytes(bytes: number): string {
+  return bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`
+}
 
 const errorText = (e: unknown, fallback: string) =>
   e instanceof ApiError || e instanceof RApiError ? e.message : fallback
@@ -53,16 +61,28 @@ export default function JarvisInput({ dataset = null, source = null, onOpenTool,
   const [loading, setLoading] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [dragging, setDragging] = useState(false)
+  const [attachment, setAttachment] = useState<File | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
   const [shareColumns, setShare] = useState(true)
   const [catalog, setCatalog] = useState<RTestCatalog | null>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
   const keyRef = useRef(0)
   const busy = loading || uploading
   const commands = onOpenTool ? matchCommands(query) : []
 
   useEffect(() => { setShare(shareColumnsEnabled()) }, [])
+  useEffect(() => {
+    if (!menuOpen) return
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !menuRef.current?.contains(e.target as Node)) setMenuOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    document.addEventListener('keydown', close)
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close) }
+  }, [menuOpen])
   useEffect(() => { endRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' }) }, [messages.length, loading])
 
   // Dictation fills the box; the person reads it and presses Send themselves.
@@ -110,47 +130,8 @@ export default function JarvisInput({ dataset = null, source = null, onOpenTool,
     else addLocal({ content: `Opened ${title}. Choose the columns, then review and run it.`, card })
   }
 
-  const send = async (raw: string) => {
-    const text = raw.trim()
-    if (!text || busy) return
-    if (onOpenTool && text.startsWith('/')) {
-      const [first] = matchCommands(text)
-      if (first) openTool(first.id)
-      return
-    }
-    let data: UploadedData | null = null
-    try {
-      data = loadUploadedData()
-    } catch (e) {
-      addLocal({ content: errorText(e, 'Could not read the uploaded data. Upload your file again.'), error: true })
-    }
-    const history: Message[] = [...messages, { role: 'user', content: text }]
-    setMessages(history)
-    setQuery('')
-    setLoading(true)
-    try {
-      const reply = await chatWithJarvis(
-        history.filter((m) => !m.error && !m.local).map(({ role, content }) => ({ role, content })), data, shareColumns,
-      )
-      const card = await cardFor(reply.action)
-      setMessages([...history, {
-        role: 'assistant', content: reply.reply, action: reply.action,
-        problem: reply.action_problem,
-        cardError: typeof card === 'string' ? card : undefined,
-        card: card && typeof card !== 'string' ? card : undefined,
-      }])
-    } catch (e) {
-      setMessages([...history, { role: 'assistant', content: errorText(e, 'Jarvis could not answer. Please try again.'), error: true }])
-    } finally {
-      setLoading(false)
-      inputRef.current?.focus()
-    }
-  }
-
-  const handleFile = async (file: File) => {
-    if (busy) return
-    setUploading(true)
-    setMessages((m) => [...m, { role: 'user', content: `📎 ${file.name}`, local: true }])
+  /** Uploads a file and makes it the active dataset; returns false (after showing why) if it failed. */
+  const loadFile = async (file: File): Promise<boolean> => {
     try {
       const data = await uploadAndAudit(file)
       try {
@@ -160,14 +141,84 @@ export default function JarvisInput({ dataset = null, source = null, onOpenTool,
       }
       const missingColumns = data.audit ? data.audit.columns.filter((c) => c.missing_count > 0).length : null
       addLocal({
-        content: `Loaded ${file.name}. Ask me anything about it, or try one of the suggestions below.`,
+        content: `Loaded ${file.name}.`,
         card: { kind: 'upload', fileName: file.name, rows: data.rows, columns: data.columns.length, missingColumns, key: ++keyRef.current },
       })
+      return true
     } catch (e) {
       addLocal({ content: errorText(e, 'Could not upload this file. Check it is a CSV, Excel, SPSS or Stata file and try again.'), error: true })
-    } finally {
-      setUploading(false)
+      return false
     }
+  }
+
+  const askJarvis = async (history: Message[]) => {
+    let data: UploadedData | null = null
+    try {
+      data = loadUploadedData()
+    } catch (e) {
+      addLocal({ content: errorText(e, 'Could not read the uploaded data. Upload your file again.'), error: true })
+    }
+    setLoading(true)
+    try {
+      const reply = await chatWithJarvis(
+        history.filter((m) => !m.error && !m.local).map(({ role, content }) => ({ role, content })), data, shareColumns,
+      )
+      const card = await cardFor(reply.action)
+      setMessages((m) => [...m, {
+        role: 'assistant', content: reply.reply, action: reply.action,
+        problem: reply.action_problem,
+        cardError: typeof card === 'string' ? card : undefined,
+        card: card && typeof card !== 'string' ? card : undefined,
+      }])
+    } catch (e) {
+      setMessages((m) => [...m, { role: 'assistant', content: errorText(e, 'Jarvis could not answer. Please try again.'), error: true }])
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  /** Sends the typed message and any attached file together, like ChatGPT: the file loads first, then Jarvis answers. */
+  const send = async (raw: string) => {
+    const text = raw.trim()
+    const file = attachment
+    if ((!text && !file) || busy) return
+    if (!file && onOpenTool && text.startsWith('/')) {
+      const [first] = matchCommands(text)
+      if (first) runCommand(first.id)
+      return
+    }
+    const userMessage: Message = { role: 'user', content: text, attachment: file?.name, local: !text }
+    const history = [...messages, userMessage]
+    setMessages(history)
+    setQuery('')
+    setAttachment(null)
+    if (file) {
+      setUploading(true)
+      const loaded = await loadFile(file)
+      setUploading(false)
+      if (!loaded) {
+        // The question was about this file, so don't ask Jarvis without it; give the text back to edit or resend.
+        setMessages((m) => m.map((x) => (x === userMessage ? { ...x, local: true } : x)))
+        if (text) setQuery(text)
+        inputRef.current?.focus()
+        return
+      }
+    }
+    if (text) await askJarvis(history)
+    inputRef.current?.focus()
+  }
+
+  const attach = (file: File | undefined) => {
+    if (!file || !onDatasetLoaded) return
+    setAttachment(file)
+    setMenuOpen(false)
+    inputRef.current?.focus()
+  }
+
+  const runCommand = (tool: ToolId) => {
+    setQuery('')
+    if (tool === 'upload' && onDatasetLoaded) fileRef.current?.click()
+    else openTool(tool)
   }
 
   const starters = suggestStarters(dataset)
@@ -182,12 +233,12 @@ export default function JarvisInput({ dataset = null, source = null, onOpenTool,
         e.preventDefault()
         setDragging(false)
         const file = e.dataTransfer.files[0]
-        if (file) void handleFile(file)
+        attach(file)
       }}
     >
       {dragging && (
         <div className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-2xl border-2 border-dashed border-emerald-400/60 bg-gray-950/80">
-          <p className="flex items-center gap-2 text-emerald-300"><FileUp size={20} /> Drop to load this dataset</p>
+          <p className="flex items-center gap-2 text-emerald-300"><FileUp size={20} /> Drop to attach this dataset</p>
         </div>
       )}
 
@@ -228,7 +279,12 @@ export default function JarvisInput({ dataset = null, source = null, onOpenTool,
                       m.role === 'user' ? 'bg-emerald-500/10 text-white'
                         : m.error ? 'bg-red-500/5 border border-red-500/20 text-red-400' : 'bg-gray-900 border border-gray-800 text-gray-200'
                     }`}>
-                      <p role={m.error ? 'alert' : undefined} className="whitespace-pre-wrap">{m.content}</p>
+                      {m.attachment && (
+                        <span className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900/60 px-2 py-1 text-xs text-emerald-200">
+                          <FileSpreadsheet size={14} /> {m.attachment}
+                        </span>
+                      )}
+                      {m.content && <p role={m.error ? 'alert' : undefined} className="whitespace-pre-wrap">{m.content}</p>}
                       {m.problem && <p className="text-xs text-yellow-400">{m.problem}</p>}
                       {m.cardError && <p role="alert" className="text-xs text-red-400">{m.cardError}</p>}
                       {m.action?.type === 'choose_test' && (
@@ -264,7 +320,7 @@ export default function JarvisInput({ dataset = null, source = null, onOpenTool,
             <ul aria-label="Tools" className="overflow-hidden rounded-xl border border-gray-800 bg-gray-900">
               {commands.map((t) => (
                 <li key={t.id}>
-                  <button onClick={() => openTool(t.id)} aria-label={`Open ${t.label}`}
+                  <button onClick={() => runCommand(t.id)} aria-label={`Open ${t.label}`}
                     className="flex w-full items-center justify-between px-4 py-2 text-left text-sm hover:bg-gray-800">
                     <span><span className="font-mono text-emerald-400">/{t.command}</span> <span className="text-gray-200">{t.label}</span></span>
                     <span className="text-xs text-gray-500">{t.hint}</span>
@@ -274,52 +330,103 @@ export default function JarvisInput({ dataset = null, source = null, onOpenTool,
             </ul>
           )}
 
-          {onOpenTool && (
-            <button onClick={() => (dataset ? openTool('summary') : fileRef.current?.click())}
-              className="flex items-center gap-2 rounded-full border border-gray-800 px-3 py-1 text-xs text-gray-400 hover:border-gray-600 hover:text-white">
-              <Database size={12} />
-              {dataset ? <>{source ?? 'Dataset'} · {dataset.rows} rows · {dataset.columns.length} columns <ArrowUpRight size={12} /></> : 'No dataset loaded: attach a file'}
-            </button>
-          )}
-
-          <div className="flex items-center gap-2 rounded-2xl border border-gray-800 bg-gray-900 px-2 py-1 focus-within:border-emerald-500/50">
-            {onDatasetLoaded && (
-              <>
-                <button type="button" onClick={() => fileRef.current?.click()} disabled={busy} aria-label="Attach a data file"
-                  title="Attach CSV, Excel, SPSS or Stata" className="rounded-lg p-2 text-gray-400 hover:text-white disabled:opacity-50">
-                  <Paperclip size={18} />
-                </button>
-                <input ref={fileRef} type="file" accept={ACCEPT} className="hidden" data-testid="chat-file-input"
-                  onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void handleFile(f) }} />
-              </>
+          <div className="rounded-2xl border border-gray-800 bg-gray-900 focus-within:border-emerald-500/50">
+            {attachment && (
+              <div className="px-3 pt-3">
+                <span aria-label={`Attached ${attachment.name}`}
+                  className="inline-flex items-center gap-2 rounded-xl border border-gray-700 bg-gray-800 px-3 py-2 text-xs text-gray-200">
+                  <FileSpreadsheet size={16} className="text-emerald-400" />
+                  <span>
+                    <span className="block max-w-[16rem] truncate font-medium">{attachment.name}</span>
+                    <span className="text-gray-500">{formatBytes(attachment.size)} · loads when you send</span>
+                  </span>
+                  <button type="button" onClick={() => setAttachment(null)} aria-label={`Remove ${attachment.name}`}
+                    className="rounded p-0.5 text-gray-400 hover:text-white"><X size={14} /></button>
+                </span>
+              </div>
             )}
-            <input
+            <textarea
               ref={inputRef}
-              type="text"
+              rows={1}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                e.target.style.height = 'auto'
+                e.target.style.height = `${Math.min(e.target.scrollHeight, 200)}px`
+              }}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') void send(query)
+                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(query) }
                 if (e.key === 'Escape') {
                   if (voice.state !== 'idle') voice.cancel()
                   else if (query.startsWith('/')) setQuery('')
                 }
               }}
-              placeholder="Message Jarvis, e.g. run a one-way ANOVA of bp by site"
-              className="flex-1 bg-transparent px-2 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none"
+              placeholder={attachment ? 'Ask about this file, or just press send to load it' : 'Message Jarvis, e.g. run a one-way ANOVA of bp by site'}
+              className="block w-full resize-none bg-transparent px-4 pb-1 pt-3 text-sm text-white placeholder-gray-600 focus:outline-none"
             />
-            {voice.supported && (
-              <button type="button" onClick={voice.toggle} disabled={transcribing}
-                aria-label={recording ? 'Stop recording' : 'Speak your question'} aria-pressed={recording}
-                title={recording ? 'Stop and write it down' : 'Speak your question'}
-                className={`rounded-lg p-2 transition-all disabled:opacity-60 ${recording ? 'bg-red-500/15 text-red-300' : 'text-gray-400 hover:text-white'}`}>
-                {transcribing ? <Loader2 size={18} className="animate-spin" /> : recording ? <Square size={18} /> : <Mic size={18} />}
-              </button>
-            )}
-            <button aria-label="Send" onClick={() => void send(query)} disabled={busy || !query.trim()}
-              className="rounded-xl bg-emerald-500 p-2 hover:bg-emerald-400 disabled:bg-gray-700 disabled:cursor-not-allowed">
-              {loading ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
-            </button>
+            <div className="flex items-center gap-1 px-2 pb-2">
+              {(onDatasetLoaded || onOpenTool) && (
+                <div ref={menuRef} className="relative">
+                  <button type="button" onClick={() => setMenuOpen((o) => !o)} disabled={busy} aria-label="Add a file or open a tool"
+                    aria-haspopup="menu" aria-expanded={menuOpen}
+                    className="rounded-lg p-2 text-gray-400 hover:bg-gray-800 hover:text-white disabled:opacity-50">
+                    <Plus size={18} />
+                  </button>
+                  {menuOpen && (
+                    <div role="menu" aria-label="Add" className="absolute bottom-11 left-0 z-30 w-72 overflow-hidden rounded-xl border border-gray-800 bg-gray-900 py-1 shadow-xl">
+                      {onDatasetLoaded && (
+                        <button role="menuitem" onClick={() => { setMenuOpen(false); fileRef.current?.click() }}
+                          className="flex w-full items-center gap-3 px-4 py-2 text-left text-sm text-gray-200 hover:bg-gray-800">
+                          <Paperclip size={16} className="shrink-0" /> <span className="whitespace-nowrap">Upload a file</span>
+                          <span className="ml-auto whitespace-nowrap text-[11px] text-gray-500">CSV · Excel · SPSS · Stata</span>
+                        </button>
+                      )}
+                      {onOpenTool && (
+                        <>
+                          <button role="menuitem" onClick={() => { setMenuOpen(false); openTool('projects') }}
+                            className="flex w-full items-center gap-3 px-4 py-2 text-left text-sm text-gray-200 hover:bg-gray-800">
+                            <FolderOpen size={16} /> Open a saved project
+                          </button>
+                          <p className="border-t border-gray-800 px-4 pb-1 pt-2 text-[11px] uppercase tracking-wider text-gray-600">Tools</p>
+                          {TOOLS.filter((t) => t.id !== 'upload' && t.id !== 'projects').map((t) => (
+                            <button key={t.id} role="menuitem" onClick={() => { setMenuOpen(false); openTool(t.id) }}
+                              className="flex w-full items-center justify-between px-4 py-1.5 text-left text-sm text-gray-300 hover:bg-gray-800">
+                              {t.label} <span className="font-mono text-[11px] text-gray-600">/{t.command}</span>
+                            </button>
+                          ))}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+              {onDatasetLoaded && (
+                <input ref={fileRef} type="file" accept={ACCEPT} className="hidden" data-testid="chat-file-input"
+                  onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; attach(f) }} />
+              )}
+              {onOpenTool && dataset && (
+                <button onClick={() => openTool('summary')} title="Open the data summary"
+                  className="flex min-w-0 items-center gap-1.5 rounded-full px-2 py-1 text-xs text-gray-400 hover:bg-gray-800 hover:text-white">
+                  <Database size={12} className="shrink-0" />
+                  <span className="truncate">{source ?? 'Dataset'} · {dataset.rows} rows · {dataset.columns.length} columns</span>
+                  <ArrowUpRight size={12} className="shrink-0" />
+                </button>
+              )}
+              <div className="ml-auto flex items-center gap-1">
+                {voice.supported && (
+                  <button type="button" onClick={voice.toggle} disabled={transcribing}
+                    aria-label={recording ? 'Stop recording' : 'Speak your question'} aria-pressed={recording}
+                    title={recording ? 'Stop and write it down' : 'Speak your question'}
+                    className={`rounded-lg p-2 transition-all disabled:opacity-60 ${recording ? 'bg-red-500/15 text-red-300' : 'text-gray-400 hover:text-white'}`}>
+                    {transcribing ? <Loader2 size={18} className="animate-spin" /> : recording ? <Square size={18} /> : <Mic size={18} />}
+                  </button>
+                )}
+                <button aria-label="Send" onClick={() => void send(query)} disabled={busy || (!query.trim() && !attachment)}
+                  className="rounded-xl bg-emerald-500 p-2 hover:bg-emerald-400 disabled:bg-gray-700 disabled:cursor-not-allowed">
+                  {busy ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
+                </button>
+              </div>
+            </div>
           </div>
 
           <div className="space-y-1 text-xs" aria-live="polite">

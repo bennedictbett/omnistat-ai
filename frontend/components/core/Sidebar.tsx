@@ -16,12 +16,13 @@ const COLLAPSED_KEY = 'omnistat_sidebar_collapsed'
 interface SidebarProps {
   activeTool: ToolId | null
   onSelect: (tool: ToolId) => void
-  /** Closes any open tool and shows the conversation */
-  onHome: () => void
   onNewChat: () => void
 }
 
-export default function Sidebar({ activeTool, onSelect, onHome, onNewChat }: SidebarProps) {
+// Uploading happens in the chat's message box, so it is not a separate menu item.
+const MENU_TOOLS = TOOLS.filter((t) => t.id !== 'upload')
+
+export default function Sidebar({ activeTool, onSelect, onNewChat }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false)
   useEffect(() => { setCollapsed(localStorage.getItem(COLLAPSED_KEY) === 'true') }, [])
   const toggle = () => {
@@ -57,13 +58,12 @@ export default function Sidebar({ activeTool, onSelect, onHome, onNewChat }: Sid
 
       <div className="flex-1 space-y-4 overflow-y-auto p-2">
         <div className="space-y-1">
-          {item('Jarvis AI', Brain, activeTool === null, onHome)}
           {item('New chat', Plus, false, onNewChat, 'border border-dashed border-gray-700')}
         </div>
         {TOOL_GROUPS.map((group) => (
           <div key={group} className="space-y-1">
             {!collapsed && <p className="px-3 text-[11px] font-medium uppercase tracking-wider text-gray-600">{group}</p>}
-            {TOOLS.filter((t) => t.group === group).map((t) => item(t.label, ICONS[t.id], activeTool === t.id, () => onSelect(t.id)))}
+            {MENU_TOOLS.filter((t) => t.group === group).map((t) => item(t.label, ICONS[t.id], activeTool === t.id, () => onSelect(t.id)))}
           </div>
         ))}
       </div>
