@@ -152,25 +152,30 @@ OmniStat opens on the Jarvis conversation. Everything that existed before is
 still there:
 
 - **Left menu** (collapsible to icons; the choice is remembered in this browser):
-  Jarvis AI, New chat, and every tool grouped as Data (Upload Data, Projects,
-  Data Summary), Analyse (Test Wizard, Descriptive Stats, Normality Test,
-  Survival Curve), Visualise (Chart Studio, Maps) and Account (History).
+  New chat, and every tool grouped as Data (Projects, Data Summary), Analyse
+  (Test Wizard, Descriptive Stats, Normality Test, Survival Curve), Visualise
+  (Chart Studio, Maps) and Account (History). The chat is always the main screen;
+  uploading happens in the message box.
 - **Side panel**: tools open beside the conversation, so the chat stays visible.
   Expand the panel to full width or close it at any time. On narrow screens it
   covers the chat until closed.
 - **Results in the conversation**: analysis panels, plan reviews, results,
   reports and descriptive tables appear under the Jarvis message that prepared
   them.
-- **Upload from the chat**: use the paperclip or drop a CSV, Excel, SPSS or Stata
-  file onto the conversation. The file becomes the active dataset (as with
-  Upload Data) and a card shows its size and missing-value summary. Upload
-  notes are not sent to the AI.
-- **Dataset chip**: above the message box; shows the active file and opens the
+- **Message box, like ChatGPT/Claude**: the **+** button offers *Upload a file*,
+  *Open a saved project* and every tool. Choosing or dropping a CSV, Excel,
+  SPSS or Stata file attaches it as a chip inside the box (remove it with ×);
+  type a question too if you like, then send both. The file is uploaded first
+  and becomes the active dataset, then Jarvis answers using its columns. If the
+  upload fails, Jarvis is not asked and your question is put back in the box.
+  Enter sends; Shift+Enter starts a new line. Upload notes are not sent to the AI.
+- **Dataset chip**: inside the message box; shows the active file and opens the
   Data Summary.
 - **Starter suggestions**: built in the browser from your column types (for
   example "Compare bp across site"); no AI is involved in choosing them.
 - **`/` commands**: type `/` to list tools and open one instantly without asking
-  Jarvis, e.g. `/chart`, `/map`, `/summary`, `/wizard`, `/history`.
+  Jarvis, e.g. `/chart`, `/map`, `/summary`, `/wizard`, `/history`; `/upload`
+  opens the file picker.
 - **Jarvis can open tools**: ask "show me a chart" or "open the maps"; the server
   only accepts known tool names (`open_tool` action).
 
