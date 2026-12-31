@@ -103,3 +103,37 @@ def test_prepare_errors_still_surface_before_any_cross_check():
     variables, data = _cases()["independent_t_test"]
     with pytest.raises(TemplateError):
         asyncio.run(run_named_test("independent_t_test", {"outcome": "outcome"}, data))
+
+
+def _rare_event_cohort():
+    """Rare outcome with a strongly negative intercept, as in a typical mortality model."""
+    import numpy as np
+    import pandas as pd
+    rng = np.random.default_rng(2027)
+    n = 120
+    age = np.round(rng.normal(52, 12, n)).clip(21, 85)
+    smoker = rng.choice(["No", "Yes"], n, p=[0.7, 0.3])
+    p = 1 / (1 + np.exp(-(-7 + 0.08 * age + 1.0 * (smoker == "Yes"))))
+    died = np.where(rng.random(n) < p, "Yes", "No")
+    return {"outcome": "died", "predictor_1": "age", "predictor_2": "smoker"}, pd.DataFrame({"died": died, "age": age, "smoker": smoker})
+
+
+@needs_r
+def test_logistic_cross_check_tolerates_iterative_fitting_noise():
+    variables, data = _rare_event_cohort()
+    out = asyncio.run(run_named_test("logistic_regression", variables, data))
+    assert out["ok"], out["error"]
+    disagreements = [c for c in out["cross_check"]["checks"] if not c["agree"]]
+    assert out["cross_check"]["status"] == "agree", disagreements
+
+
+@needs_r
+def test_logistic_cross_check_still_flags_a_real_difference():
+    variables, data = _rare_event_cohort()
+    out = asyncio.run(run_named_test("logistic_regression", variables, data))
+    results = copy.deepcopy(out["results"])
+    results["coefficients"][1]["odds_ratio"] *= 1.01
+    csv = prepare_test_data("logistic_regression", variables, data)
+    checked = cross_check("logistic_regression", variables, csv, results)
+    assert checked["status"] == "disagree"
+    assert [c["label"] for c in checked["checks"] if not c["agree"]] == [f"{results['coefficients'][1]['term']}: odds ratio"]
