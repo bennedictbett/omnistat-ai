@@ -29,6 +29,10 @@ _P_REL = 1e-5
 _P_ABS = 1e-12
 _FIT_REL = 1e-3
 _FIT_SE_REL = 1e-2
+# Logistic models are fitted iteratively and R takes standard errors from its last IRLS weights, while
+# statsmodels uses the Hessian at its optimum, so SE-based values (SEs, intervals, p-values) differ by ~1e-5.
+_GLM_REL = 1e-4
+_GLM_SE_REL = 1e-3
 
 
 class Unavailable(Exception):
@@ -361,12 +365,12 @@ def _logistic(df, v, res, c: _Checks) -> None:
     for row in res["coefficients"]:
         term = str(row["term"])
         i = list(X.columns).index(term)
-        c.add(f"{term}: odds ratio", row.get("odds_ratio"), math.exp(fit.params[i]))
-        c.add(f"{term}: odds ratio 95% CI lower", row.get("or_lwr"), ci[i, 0])
-        c.add(f"{term}: odds ratio 95% CI upper", row.get("or_upr"), ci[i, 1])
-        c.add(f"{term}: log odds", row.get("estimate_log_odds"), fit.params[i])
-        c.add(f"{term}: standard error", row.get("se"), fit.bse[i])
-        c.add_p(f"{term}: p-value", row.get("p_value"), fit.pvalues[i])
+        c.add(f"{term}: odds ratio", row.get("odds_ratio"), math.exp(fit.params[i]), _GLM_REL)
+        c.add(f"{term}: odds ratio 95% CI lower", row.get("or_lwr"), ci[i, 0], _GLM_SE_REL)
+        c.add(f"{term}: odds ratio 95% CI upper", row.get("or_upr"), ci[i, 1], _GLM_SE_REL)
+        c.add(f"{term}: log odds", row.get("estimate_log_odds"), fit.params[i], _GLM_REL)
+        c.add(f"{term}: standard error", row.get("se"), fit.bse[i], _GLM_SE_REL)
+        c.add(f"{term}: p-value", row.get("p_value"), fit.pvalues[i], _GLM_SE_REL, _P_ABS)
     if _is_number(res.get("assumption_hosmer_lemeshow_p")):
         c.add_p("Hosmer-Lemeshow p-value", res["assumption_hosmer_lemeshow_p"], _hosmer_lemeshow(p, y))
 

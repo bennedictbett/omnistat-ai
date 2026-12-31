@@ -482,6 +482,14 @@ of rows (for example because of how blank cells are read), the check reports
 "not available" rather than a false disagreement. Datasets over 50,000 rows are
 not cross-checked.
 
+Tolerances: exact calculations must agree to one part in a million (p-values to
+one in 100,000). Iteratively fitted models use looser limits because both engines
+stop at slightly different points: curve fits 0.1% for estimates and 1% for
+standard errors and intervals; logistic regression 0.01% for odds ratios and
+log-odds and 0.1% for standard errors, odds-ratio intervals and p-values (R takes
+standard errors from its last fitting step, statsmodels from the exact optimum).
+A genuine difference, such as a 1% error in an odds ratio, is still flagged.
+
 The `cross_check` object in `/api/r/run` responses holds `status`, `engine`,
 `note` and `checks` (label, R value, Python value, agree, relative tolerance).
 
